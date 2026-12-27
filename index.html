@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17664c">
+  <link rel="manifest" href="manifest.webmanifest">
+  <title>تحويل إلى PDF</title>
+
+  <style>
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #f1f5f4;
+      color: #17352c;
+      font-family: Arial, sans-serif;
+    }
+    main {
+      max-width: 600px;
+      margin: 25px auto;
+      padding: 22px;
+      background: white;
+      border-radius: 18px;
+    }
+    h1 { color: #17664c; text-align: center; }
+    label { display: block; margin: 18px 0 8px; font-weight: bold; }
+    input, textarea {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid #b9cbc3;
+      border-radius: 10px;
+      font: inherit;
+      box-sizing: border-box;
+    }
+    textarea { min-height: 150px; }
+    button {
+      width: 100%;
+      margin-top: 20px;
+      padding: 15px;
+      border: 0;
+      border-radius: 11px;
+      background: #17664c;
+      color: white;
+      font-size: 17px;
+      font-weight: bold;
+    }
+    .hint { color: #60756c; font-size: 13px; line-height: 1.7; }
+  </style>
+</head>
+
+<body>
+<main>
+  <h1>تحويل الصور والنص إلى PDF</h1>
+  <p class="hint">اكتب نصًا، أو اختر صورًا، أو اجمع الاثنين.</p>
+
+  <label for="title">عنوان الملف</label>
+  <input id="title" placeholder="مثال: مستنداتي">
+
+  <label for="text">النص</label>
+  <textarea id="text" placeholder="اكتب النص هنا"></textarea>
+
+  <label for="images">اختر صورة أو أكثر</label>
+  <input id="images" type="file" accept="image/*" multiple>
+
+  <button onclick="makePdf()">إنشاء PDF</button>
+  <p class="hint">في شاشة الطباعة اختر «حفظ كملف PDF».</p>
+</main>
+
+<script>
+  function escapeHtml(value) {
+    return value.replace(/[&<>"']/g, ch => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;",
+      '"': "&quot;", "'": "&#039;"
+    })[ch]);
+  }
+
+  function readImage(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function makePdf() {
+    const title = document.getElementById("title").value.trim() || "مستند";
+    const text = document.getElementById("text").value.trim();
+    const files = Array.from(document.getElementById("images").files);
+
+    if (!text && files.length === 0) {
+      alert("اكتب نصًا أو اختر صورة على الأقل.");
+      return;
+    }
+
+    const pdfWindow = window.open("", "_blank");
+    if (!pdfWindow) {
+      alert("اسمح بالنوافذ المنبثقة ثم حاول مرة أخرى.");
+      return;
+    }
+
+    const images = await Promise.all(files.map(readImage));
+    const safeTitle = escapeHtml(title);
+    const safeText = escapeHtml(text).replace(/\n/g, "<br>");
+
+    let content = "";
+
+    if (text) {
+      content += `<section>
+        <h1>${safeTitle}</h1>
+        <div class="text">${safeText}</div>
+      </section>`;
+    }
+
+    images.forEach((image, i) => {
+      content += `<section class="image-page">
+        <h2>${escapeHtml(files[i].name)}</h2>
+        <img src="${image}" alt="صورة">
+      </section>`;
+    });
+
+    pdfWindow.document.open();
+    pdfWindow.document.write(`<!doctype html>
+      <html lang="ar" dir="rtl">
+      <head>
+        <meta charset="utf-8">
+        <title>${safeTitle}</title>
+        <style>
+          body { font-family: Arial, sans-serif; color: #111; margin: 0; }
+          section { padding: 18mm; page-break-after: always; }
+          h1 { text-align: center; }
+          .text { font-size: 18px; line-height: 1.9; overflow-wrap: anywhere; }
+          .image-page {
+            height: 260mm; display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+          }
+          img { max-width: 100%; max-height: 245mm; object-fit: contain; }
+          @page { size: A4; margin: 0; }
+        </style>
+      </head>
+      <body>${content}</body>
+      </html>`);
+    pdfWindow.document.close();
+    pdfWindow.onload = () => setTimeout(() => pdfWindow.print(), 700);
+  }
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(console.error);
+    });
+  }
+</script>
+</body>
+</html>
